@@ -43,6 +43,11 @@ button.d{background:#fff;color:#b3261e;border:1px solid #b3261e;border-radius:10
 .card{background:#fff;border-radius:20px;padding:26px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;text-align:center;margin:auto}
 .card h2{color:#0f7a55}.card p{color:#5d6e68;font-size:14px}
 .empty{margin:auto;color:#5d6e68}
+.m .fb{display:flex;align-items:center;gap:8px;background:#eef6f2;border-radius:10px;padding:6px 8px;margin-bottom:4px}
+.m .fb .fn{flex:1;min-width:0;word-break:break-all;font-size:14px}
+.m .fb button{padding:4px 10px;font-size:13px}.m .fb input{flex:none;width:20px;height:20px}
+.m img{max-height:280px;object-fit:contain}
+.tb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;background:#fff;border-bottom:1px solid #e3e9e7;font-size:13px}
 .back{display:none}
 @media(max-width:720px){.side{width:100%}.m{max-width:90%}
 .owner.chat .side{display:none}.owner:not(.chat) .main{display:none}.owner.chat .back{display:inline-block}}
@@ -2359,7 +2364,7 @@ const OWNER_DOMAIN='owners.invalid';
 let FB=null;
 if(LIVE){const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
  const A=await import(B+'firebase-app.js'),U=await import(B+'firebase-auth.js'),S=await import(B+'firebase-firestore.js');
- const ap=A.initializeApp(FBC);FB={U,S,auth:U.getAuth(ap),db:S.getFirestore(ap)};await U.setPersistence(FB.auth,U.browserSessionPersistence);LIMITS.maxFile=600*1024}
+ const ap=A.initializeApp(FBC);FB={U,S,auth:U.getAuth(ap),db:S.getFirestore(ap)};await U.setPersistence(FB.auth,U.browserSessionPersistence);LIMITS.maxFile=4.5*1024*1024}
 const OWNER_PIN='1234'; /* تجريبي فقط: لا يوفر حماية حقيقية. النسخة الحقيقية تستخدم تسجيل دخول */
 /* ===== طبقة النقل: الآن متصفح واحد (تبويبات). تُستبدل بخدمة خلفية للتزامن بين الأجهزة ===== */
 const KEY='contact.v2',bc=new BroadcastChannel('contact-v2');
@@ -2368,7 +2373,7 @@ let cache={c:{},blocked:{}};
 const load=()=>LIVE?cache:localLoad();
 const save=d=>localStorage.setItem(KEY,JSON.stringify(d));
 const LocalT={
- add(vid,name,m){const d=localLoad();if(d.blocked[vid])return false;const c=d.c[vid]=d.c[vid]||{name:name||'زائر',msgs:[],unread:0,created:Date.now()};
+ async add(vid,name,m){const d=localLoad();if(d.blocked[vid])return false;if(m.f&&m.f.blob){m={...m,f:{name:m.f.name,type:m.f.type,size:m.f.size,data:await dataUrl(m.f.blob)}}}const c=d.c[vid]=d.c[vid]||{name:name||'زائر',msgs:[],unread:0,created:Date.now()};
   if(name)c.name=name;c.msgs.push(m);if(m.from==='v')c.unread++;save(d);bc.postMessage({t:'u'});return true},
  del(vid){const d=localLoad();delete d.c[vid];save(d);bc.postMessage({t:'u'})},
  block(vid){const d=localLoad();d.blocked[vid]=1;save(d);bc.postMessage({t:'u'})},
@@ -2378,10 +2383,13 @@ const LocalT={
 /* طبقة Firebase: كل زائر يقرأ ويكتب محادثته فقط (uid مجهول)، والمالكان فقط يقرآن الكل. القواعد في firestore.rules */
 let liveUnsub=[],liveRefresh=()=>{};
 const LiveT=LIVE&&{
- async add(vid,name,m){const{S,db}=FB;const o={from:m.from,x:m.x||'',ts:m.ts,vid};if(m.f)o.f=m.f;
+ async add(vid,name,m){const{S,db}=FB;const o={from:m.from,x:m.x||'',ts:m.ts,vid};
+  if(m.f){const fb=m.f.blob,n=Math.max(1,Math.ceil(fb.size/CH)),fid=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+   for(let i=0;i<n;i++){await S.setDoc(S.doc(db,'conversations',vid,'chunks',fid+'_'+i),{vid,fid,i,d:await b64(fb.slice(i*CH,(i+1)*CH))})}
+   o.f={name:m.f.name,type:m.f.type,size:m.f.size,fid,n}}
   await S.addDoc(S.collection(db,'conversations',vid,'messages'),o);return true},
  async setProf(vid,p){const{S,db}=FB;await S.setDoc(S.doc(db,'conversations',vid),{name:p.name,ref:p.ref,nid:p.nid,created:Date.now(),readTs:0});return true},
- async del(vid){const{S,db}=FB;const s=await S.getDocs(S.collection(db,'conversations',vid,'messages'));await Promise.all(s.docs.map(d=>S.deleteDoc(d.ref)));await S.deleteDoc(S.doc(db,'conversations',vid))},
+ async del(vid){const{S,db}=FB;const s=await S.getDocs(S.collection(db,'conversations',vid,'messages')),c=await S.getDocs(S.collection(db,'conversations',vid,'chunks'));await Promise.all([...s.docs,...c.docs].map(d=>S.deleteDoc(d.ref)));await S.deleteDoc(S.doc(db,'conversations',vid))},
  async block(vid){const{S,db}=FB;await S.setDoc(S.doc(db,'blocked',vid),{ts:Date.now()})},
  async read(vid){const{S,db}=FB;try{await S.updateDoc(S.doc(db,'conversations',vid),{readTs:Date.now()})}catch(e){}},
  watchVisitor(vid){const{S,db}=FB;liveUnsub.forEach(u=>u());liveUnsub=[];
@@ -2401,18 +2409,66 @@ const app=$('#app');let onUpdate=()=>{};
 bc.onmessage=()=>{if(!LIVE)onUpdate()};
 const route=()=>location.hash.startsWith('#/owner')?owner():visitor();
 addEventListener('hashchange',route);
-function msgNode(m,mine){const d=el('div',{class:'m'+(mine?' me':'')});
- if(m.f){if(m.f.type.startsWith('image/'))d.append(el('img',{src:m.f.data,alt:m.f.name}));
-  else d.append(el('a',{class:'f',href:m.f.data,download:m.f.name},'📄 '+m.f.name))}
+const BLOCK_EXT=/\.(exe|msi|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|jar|apk|dmg|pkg|app|sh|html|htm|svg|hta|lnk|dll|reg|iso)$/i;
+const CH=600*1024,BLOCKMSG='هذا النوع من الملفات غير مسموح لأسباب أمنية.';
+const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' ميجا':Math.max(1,Math.round(n/1024))+' كيلو';
+const b64=bl=>new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(String(x.result).split(',')[1]||'');x.onerror=j;x.readAsDataURL(bl)});
+const dataUrl=bl=>new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result);x.onerror=j;x.readAsDataURL(bl)});
+const blobCache=new Map(),urlCache=new Map();
+async function getBlob(vid,f){const k=f.fid||(f.name+f.size+(f.data?f.data.length:0));if(blobCache.has(k))return blobCache.get(k);
+ let bl;if(f.data){bl=await (await fetch(f.data)).blob()}
+ else{const{S,db}=FB;const parts=await Promise.all(Array.from({length:f.n},(_,i)=>S.getDoc(S.doc(db,'conversations',vid,'chunks',f.fid+'_'+i))));
+  bl=new Blob(parts.map(p=>{const s=atob(p.data().d),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}),{type:f.type})}
+ blobCache.set(k,bl);return bl}
+const blobUrl=(k,bl)=>{if(!urlCache.has(k))urlCache.set(k,URL.createObjectURL(bl));return urlCache.get(k)};
+function saveBlob(bl,name){const u=URL.createObjectURL(bl),a=el('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function msgNode(m,mine,vid,sel){const d=el('div',{class:'m'+(mine?' me':'')});
+ if(m.f){const f=m.f,k=vid+'|'+m.ts+'|'+f.name,row=el('div',{class:'fb'});
+  if(/^image\/(jpeg|png|webp|gif)$/.test(f.type)){const img=el('img',{alt:f.name});getBlob(vid,f).then(b=>img.src=blobUrl(f.fid||k,b)).catch(()=>{});d.append(img)}
+  if(sel){const cb=el('input',{type:'checkbox'});cb.checked=sel.has(k);cb.onchange=()=>{cb.checked?sel.set(k,{vid,f}):sel.delete(k);if(sel.upd)sel.upd()};row.append(cb)}
+  row.append(el('span',{class:'fn'},'📄 '+f.name+' ('+fmtSize(f.size)+')'),el('button',{type:'button',class:'g',onclick:async()=>{try{saveBlob(await getBlob(vid,f),f.name)}catch(e){alert('تعذر تحميل الملف')}}},'حفظ'));d.append(row)}
  if(m.x)d.append(el('div',{},m.x));d.append(el('div',{class:'t'},hm(m.ts)));return d}
-/* قراءة الملف مع التحقق من النوع الحقيقي من أول بايتات (لا نعتمد على الامتداد) */
+/* فحص الملف: كل الأنواع مسموحة عدا التنفيذية والبرمجية (بالامتداد وبأول بايتات الملف) */
 async function readFile(f){
  if(f.size>LIMITS.maxFile)throw'حجم الملف أكبر من المسموح ('+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا).';
- const b=new Uint8Array(await f.slice(0,12).arrayBuffer());const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
- let t=null;if(h.startsWith('ffd8ff'))t='image/jpeg';else if(h.startsWith('89504e47'))t='image/png';else if(h.startsWith('25504446'))t='application/pdf';else if(h.startsWith('52494646')&&h.slice(16,24)==='57454250')t='image/webp';
- if(!t||!LIMITS.types[t])throw'نوع الملف غير مسموح. المسموح: صور (JPG/PNG/WEBP) وملفات PDF فقط.';
- const data=await new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result);x.onerror=j;x.readAsDataURL(f)});
- return{name:f.name.replace(/[^\w.\u0600-\u06FF -]/g,'').slice(0,60)||'ملف',type:t,size:f.size,data}}
+ const name=f.name.replace(/[^\w.\u0600-\u06FF -]/g,'').slice(0,100)||'ملف';
+ if(BLOCK_EXT.test(name)||BLOCK_EXT.test(f.name))throw BLOCKMSG;
+ const b=new Uint8Array(await f.slice(0,4).arrayBuffer());
+ if((b[0]===0x4d&&b[1]===0x5a)||(b[0]===0x7f&&b[1]===0x45&&b[2]===0x4c)||(b[0]===0x23&&b[1]===0x21)||(b[0]===0xcf&&b[1]===0xfa)||(b[0]===0xca&&b[1]===0xfe&&b[2]===0xba))throw BLOCKMSG;
+ return{name,type:(f.type||'application/octet-stream').slice(0,100),size:f.size,blob:f}}
+/* حفظ عدة ملفات في ZIP (بدون ضغط) وصور في ملف PDF واحد، كلها داخل المتصفح */
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+async function makeZip(files){const enc=new TextEncoder(),parts=[],cd=[],seen={};let off=0;
+ for(const f of files){let n=f.name;if(seen[n]){const i=n.lastIndexOf('.');const base=i>0?n.slice(0,i):n,ext=i>0?n.slice(i):'';n=base+' ('+(++seen[f.name])+')'+ext}else seen[n]=1;
+  const data=new Uint8Array(await f.blob.arrayBuffer()),nm=enc.encode(n),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nm.length,true);
+  parts.push(h.buffer,nm,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,0x21,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+  cd.push(c.buffer,nm);off+=30+nm.length+data.length}
+ let cs=0;cd.forEach(x=>cs+=x.byteLength);
+ const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cd,e.buffer],{type:'application/zip'})}
+async function imgToJpeg(bl){const u=URL.createObjectURL(bl);
+ const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u});
+ const s=Math.min(1,2000/Math.max(im.width,im.height)),w=Math.max(1,Math.round(im.width*s)),h=Math.max(1,Math.round(im.height*s));
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);
+ const jb=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.88));return{w,h,d:new Uint8Array(await jb.arrayBuffer())}}
+async function makePdf(blobs){const enc=new TextEncoder(),chunks=[],offs=[];let len=0;
+ const put=x=>{const u=typeof x==='string'?enc.encode(x):x;chunks.push(u);len+=u.length};
+ const imgs=[];for(const b of blobs)imgs.push(await imgToJpeg(b));const N=imgs.length;
+ put('%PDF-1.4\n');const obj=(n,f)=>{offs[n]=len;put(n+' 0 obj\n');f();put('\nendobj\n')};
+ obj(1,()=>put('<< /Type /Catalog /Pages 2 0 R >>'));
+ obj(2,()=>put('<< /Type /Pages /Count '+N+' /Kids ['+imgs.map((_,i)=>(3+3*i)+' 0 R').join(' ')+'] >>'));
+ imgs.forEach((im,i)=>{const PW=595,PH=842,M=20,sc=Math.min((PW-2*M)/im.w,(PH-2*M)/im.h),w=im.w*sc,h=im.h*sc,x=(PW-w)/2,y=(PH-h)/2;
+  const cs='q '+w.toFixed(2)+' 0 0 '+h.toFixed(2)+' '+x.toFixed(2)+' '+y.toFixed(2)+' cm /Im0 Do Q';
+  obj(3+3*i,()=>put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PW+' '+PH+'] /Resources << /XObject << /Im0 '+(5+3*i)+' 0 R >> >> /Contents '+(4+3*i)+' 0 R >>'));
+  obj(4+3*i,()=>put('<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream'));
+  obj(5+3*i,()=>{put('<< /Type /XObject /Subtype /Image /Width '+im.w+' /Height '+im.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.d.length+' >>\nstream\n');put(im.d);put('\nendstream')})});
+ const total=2+3*N,xr=len;put('xref\n0 '+(total+1)+'\n0000000000 65535 f \n');
+ for(let n=1;n<=total;n++)put(String(offs[n]).padStart(10,'0')+' 00000 n \n');
+ put('trailer\n<< /Size '+(total+1)+' /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF');
+ return new Blob(chunks,{type:'application/pdf'})}
 /* ===== صفحة الزائر ===== */
 async function visitor(){
  const prof0=JSON.parse(sessionStorage.getItem('contact.prof')||'null');
@@ -2425,10 +2481,10 @@ async function visitor(){
  const msgs=el('div',{class:'msgs'}),err=el('div',{class:'err'}),
   tx=el('input',{placeholder:'اكتب رسالتك...',maxlength:LIMITS.maxText,autocomplete:'off'}),
   hp=el('input',{class:'hp',tabindex:-1,autocomplete:'off',name:'website'}),
-  fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp,application/pdf',style:'display:none'});
+  fi=el('input',{type:'file',multiple:'multiple',style:'display:none'});
  const draw=()=>{const c=load().c[vid];msgs.innerHTML='';
   msgs.append(el('div',{class:'sys'},'أهلاً بك. اكتب رسالتك وتصل للمسؤول مباشرة. تُحذف المحادثة وبياناتها بعد انتهاء التعامل معها.'));
-  (c?c.msgs:[]).forEach(m=>msgs.append(msgNode(m,m.from==='v')));msgs.scrollTop=msgs.scrollHeight};
+  (c?c.msgs:[]).forEach(m=>msgs.append(msgNode(m,m.from==='v',vid)));msgs.scrollTop=msgs.scrollHeight};
  onUpdate=draw;
  const guard=(isFile)=>{const n=Date.now(),L=sent.filter(t=>n-t.t<86400000);
   if(load().blocked[vid])throw'تعذر الإرسال.';
@@ -2442,10 +2498,10 @@ async function visitor(){
    if(!await Transport.add(vid,name,m))throw'تعذر الإرسال.';err.textContent='';draw()}catch(e){err.textContent=typeof e==='string'?e:'تعذر الإرسال.'}};
  const form=el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;push({from:'v',x:x.slice(0,LIMITS.maxText),ts:Date.now()});tx.value=''}},
   el('button',{type:'button',class:'clip',title:'إرفاق',onclick:()=>fi.click()},'📎'),tx,hp,el('button',{class:'p'},'إرسال'));
- fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;try{push({from:'v',f:await readFile(f),ts:Date.now()},true)}catch(e){err.textContent=String(e)}};
+ fi.onchange=async()=>{const fs=[...fi.files].slice(0,5);fi.value='';for(const f of fs){try{await push({from:'v',f:await readFile(f),ts:Date.now()},true)}catch(e){err.textContent=typeof e==='string'?e:'تعذر الإرسال.'}await new Promise(r=>setTimeout(r,LIMITS.gapMs))}};
  app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر'),el('small',{},'رسالتك تصل للمسؤولين المعتمدين فقط'))),
   el('div',{class:'main',style:'flex:1;min-height:0'},msgs),
-  el('div',{class:'note'},'المسموح صور وPDF حتى '+Math.round(LIMITS.maxFile/1024)+' كيلوبايت. لا ترسل إلا ما يُطلب منك.'),
+  el('div',{class:'note'},'يمكنك إرفاق أكثر من ملف (حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا للملف) عدا الملفات التنفيذية والبرمجية. لا ترسل إلا ما يُطلب منك.'),
   err,fi,form,el('div',{class:'note',style:'text-align:center'},'عند إغلاق الصفحة تُحذف بياناتك من هذا الجهاز تلقائيًا. ',el('a',{href:'#',style:'color:#b3261e',onclick:e=>{e.preventDefault();['contact.prof','contact.vid','contact.sent'].forEach(k=>sessionStorage.removeItem(k));visitor()}},'إنهاء وحذف الآن')));draw()}
 function intake(vid){
  const nm=el('input',{placeholder:'الاسم',maxlength:40,autocomplete:'off'}),
@@ -2479,23 +2535,30 @@ function owner(){
   app.append(el('div',{class:'card'},el('h2',{},'صندوق الرسائل'),el('p',{},'دخول صاحب الصفحة'),pin,e,
    el('button',{class:'p',onclick:()=>{if(pin.value===OWNER_PIN){sessionStorage.setItem('contact.own','1');owner()}else e.textContent='الرمز غير صحيح'}},'دخول'),
    el('p',{},'نسخة تجريبية داخلية للعرض فقط، الرمز: 1234')));return}
- let cur=null,tab='inbox';
+ let cur=null,tab='inbox';const sel=new Map();
  const link=location.href.split('#')[0];
  const list=el('div',{class:'list'}),main=el('div',{class:'main'}),side=el('div',{class:'side'},list);
  const draw=()=>{const d=load();list.innerHTML='';
   const ids=Object.keys(d.c).sort((a,b)=>{const A=d.c[a].msgs.slice(-1)[0],B=d.c[b].msgs.slice(-1)[0];return (B?B.ts:0)-(A?A.ts:0)});
   if(!ids.length)list.append(el('div',{class:'empty',style:'padding:20px;text-align:center'},'ما فيه محادثات للحين'));
   ids.forEach(id=>{const c=d.c[id],l=c.msgs.slice(-1)[0];
-   list.append(el('div',{class:'conv'+(id===cur?' on':''),onclick:()=>{cur=id;tab='inbox';Transport.read(id);app.classList.add('chat');draw()}},
+   list.append(el('div',{class:'conv'+(id===cur?' on':''),onclick:()=>{cur=id;sel.clear();tab='inbox';Transport.read(id);app.classList.add('chat');draw()}},
     el('div',{},el('b',{},c.name||'زائر'),el('small',{},l?(l.f?'📎 مرفق':l.x):'')),c.unread?el('span',{class:'badge'},c.unread):''))});
   main.innerHTML='';
   if(tab==='qr'){qrPane();return}
   if(!cur||!d.c[cur]){main.append(el('div',{class:'empty'},'اختر محادثة'));return}
-  const c=d.c[cur],box=el('div',{class:'msgs'}),tx=el('input',{placeholder:'اكتب ردك...',autocomplete:'off'});
-  c.msgs.forEach(m=>box.append(msgNode(m,m.from==='o')));
+  const c=d.c[cur],box=el('div',{class:'msgs'}),tb=el('div',{class:'tb'}),tx=el('input',{placeholder:'اكتب ردك...',autocomplete:'off'});
+  c.msgs.forEach(m=>box.append(msgNode(m,m.from==='o',cur,sel)));
+  const fl=c.msgs.filter(m=>m.f);
+  if(fl.length){const cnt=el('span',{},''),zb=el('button',{class:'g',type:'button'},'حفظ المحدد ZIP'),pb=el('button',{class:'g',type:'button'},'الصور المحددة PDF'),ab=el('button',{class:'g',type:'button',onclick:()=>{fl.forEach(m=>sel.set(cur+'|'+m.ts+'|'+m.f.name,{vid:cur,f:m.f}));draw()}},'تحديد الكل'),nb=el('button',{class:'g',type:'button',onclick:()=>{sel.clear();draw()}},'إلغاء التحديد');
+   const isImg=x=>/^image\/(jpeg|png|webp|gif)$/.test(x.f.type);
+   sel.upd=()=>{const v=[...sel.values()];cnt.textContent='محدد: '+v.length;zb.disabled=!v.length;pb.disabled=!v.some(isImg)};
+   zb.onclick=async()=>{zb.disabled=true;try{const v=[...sel.values()];saveBlob(await makeZip(await Promise.all(v.map(async x=>({name:x.f.name,blob:await getBlob(x.vid,x.f)})))),'files.zip')}catch(e){alert('تعذر إنشاء الملف')}sel.upd()};
+   pb.onclick=async()=>{pb.disabled=true;try{const v=[...sel.values()].filter(isImg);saveBlob(await makePdf(await Promise.all(v.map(x=>getBlob(x.vid,x.f)))),'images.pdf')}catch(e){alert('تعذر إنشاء الملف')}sel.upd()};
+   tb.append(cnt,ab,zb,pb,nb);sel.upd()}else tb.style.display='none';
   main.append(el('div',{class:'head'},el('button',{class:'g back',onclick:()=>{app.classList.remove('chat')}},'›'),el('div',{style:'flex:1'},el('b',{},c.name||'زائر'),el('small',{},'جوال: '+(c.ref||'-')+' · هوية: '+(c.nid?'******'+c.nid.slice(-4):'-'))),
    el('button',{class:'d',onclick:()=>{if(confirm('حظر هذا الزائر؟')){Transport.block(cur);Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'حظر'),
-   el('button',{class:'d',onclick:()=>{if(confirm('تم التعامل مع المراجع؟ سيتم حذف المحادثة ومرفقاتها وبياناتها نهائيًا الآن.')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'تم التعامل: حذف فوري')),box,
+   el('button',{class:'d',onclick:()=>{if(confirm('تم التعامل مع المراجع؟ سيتم حذف المحادثة ومرفقاتها وبياناتها نهائيًا الآن.')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'تم التعامل: حذف فوري')),tb,box,
    el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;Transport.add(cur,'',{from:'o',x,ts:Date.now()});draw()}},tx,el('button',{class:'p'},'رد')));
   box.scrollTop=box.scrollHeight};
  function qrPane(){
