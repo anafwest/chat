@@ -2431,7 +2431,7 @@ function intake(vid){
    if(!/^[12][0-9]{9}$/.test(p.nid))return e.textContent='رقم الهوية: 10 أرقام يبدأ بـ 1 أو 2';
    if(!Transport.setProf(vid,p))return e.textContent='تعذر المتابعة';
    localStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
-  el('p',{},'هذه الصفحة للتجربة فقط وليست قناة تواصل فعلية.')))}
+  el('p',{},'هذه الصفحة للتجربة فقط وليست قناة تواصل فعلية. في النسخة الفعلية تُحذف المحادثة وبياناتها فور انتهاء التعامل معها.')))}
 /* ===== صندوق المالك ===== */
 function owner(){
  app.className='app owner';app.innerHTML='';
@@ -2456,7 +2456,7 @@ function owner(){
   c.msgs.forEach(m=>box.append(msgNode(m,m.from==='o')));
   main.append(el('div',{class:'head'},el('button',{class:'g back',onclick:()=>{app.classList.remove('chat')}},'›'),el('div',{style:'flex:1'},el('b',{},c.name||'زائر'),el('small',{},'حوالة: '+(c.ref||'-')+' · هوية: '+(c.nid?'******'+c.nid.slice(-4):'-'))),
    el('button',{class:'d',onclick:()=>{if(confirm('حظر هذا الزائر؟')){Transport.block(cur);Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'حظر'),
-   el('button',{class:'d',onclick:()=>{if(confirm('حذف المحادثة ومرفقاتها؟')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'حذف')),box,
+   el('button',{class:'d',onclick:()=>{if(confirm('تم التعامل مع المراجع؟ سيتم حذف المحادثة ومرفقاتها وبياناتها نهائيًا الآن.')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'تم التعامل: حذف فوري')),box,
    el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;Transport.add(cur,'',{from:'o',x,ts:Date.now()});draw()}},tx,el('button',{class:'p'},'رد')));
   box.scrollTop=box.scrollHeight};
  function qrPane(){
