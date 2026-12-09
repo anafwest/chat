@@ -2387,9 +2387,9 @@ async function readFile(f){
  return{name:f.name.replace(/[^\w.\u0600-\u06FF -]/g,'').slice(0,60)||'ملف',type:t,size:f.size,data}}
 /* ===== صفحة الزائر ===== */
 function visitor(){
- const prof0=JSON.parse(localStorage.getItem('contact.prof')||'null');
- let vid=localStorage.getItem('contact.vid');if(!vid){vid='v'+crypto.getRandomValues(new Uint32Array(3)).join('');localStorage.setItem('contact.vid',vid)}
- const sent=JSON.parse(localStorage.getItem('contact.sent')||'[]');
+ const prof0=JSON.parse(sessionStorage.getItem('contact.prof')||'null');
+ let vid=sessionStorage.getItem('contact.vid');if(!vid){vid='v'+crypto.getRandomValues(new Uint32Array(3)).join('');sessionStorage.setItem('contact.vid',vid)}
+ const sent=JSON.parse(sessionStorage.getItem('contact.sent')||'[]');
  app.className='app';app.innerHTML='';
  if(!prof0)return intake(vid);
  let name=prof0.name;
@@ -2409,7 +2409,7 @@ function visitor(){
   if(isFile&&L.filter(t=>t.f).length>=LIMITS.maxFilesPerDay)throw'وصلت للحد اليومي من المرفقات.';
   return L};
  const push=(m,isFile)=>{try{if(hp.value)return;const L=guard(isFile);L.push({t:Date.now(),f:!!isFile});
-   localStorage.setItem('contact.sent',JSON.stringify(L));sent.length=0;sent.push(...L);
+   sessionStorage.setItem('contact.sent',JSON.stringify(L));sent.length=0;sent.push(...L);
    if(!Transport.add(vid,name,m))throw'تعذر الإرسال.';err.textContent='';draw()}catch(e){err.textContent=String(e)}};
  const form=el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;push({from:'v',x:x.slice(0,LIMITS.maxText),ts:Date.now()});tx.value=''}},
   el('button',{type:'button',class:'clip',title:'إرفاق',onclick:()=>fi.click()},'📎'),tx,hp,el('button',{class:'p'},'إرسال'));
@@ -2417,7 +2417,7 @@ function visitor(){
  app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر (تجريبي)'),el('small',{},'نسخة تجريبية داخلية'))),
   el('div',{class:'main',style:'flex:1;min-height:0'},msgs),
   el('div',{class:'note'},'تجربة فقط: لا تدخل هوية أو رقم حوالة أو مستندات حقيقية. المسموح صور وPDF حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا، وكلها تبقى في متصفحك ولا تُرسل لأي جهة.'),
-  err,fi,form);draw()}
+  err,fi,form,el('div',{class:'note',style:'text-align:center'},'عند إغلاق الصفحة تُحذف بياناتك من هذا الجهاز تلقائيًا. ',el('a',{href:'#',style:'color:#b3261e',onclick:e=>{e.preventDefault();['contact.prof','contact.vid','contact.sent'].forEach(k=>sessionStorage.removeItem(k));visitor()}},'إنهاء وحذف الآن')));draw()}
 function intake(vid){
  const nm=el('input',{placeholder:'الاسم',maxlength:40,autocomplete:'off'}),
   rf=el('input',{placeholder:'رقم الحوالة',maxlength:20,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),
@@ -2430,7 +2430,7 @@ function intake(vid){
    if(!/^[0-9]{4,20}$/.test(p.ref))return e.textContent='رقم الحوالة: أرقام فقط (4 إلى 20)';
    if(!/^[12][0-9]{9}$/.test(p.nid))return e.textContent='رقم الهوية: 10 أرقام يبدأ بـ 1 أو 2';
    if(!Transport.setProf(vid,p))return e.textContent='تعذر المتابعة';
-   localStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
+   sessionStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
   el('p',{},'هذه الصفحة للتجربة فقط وليست قناة تواصل فعلية. في النسخة الفعلية تُحذف المحادثة وبياناتها فور انتهاء التعامل معها.')))}
 /* ===== صندوق المالك ===== */
 function owner(){
