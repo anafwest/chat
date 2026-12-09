@@ -2416,18 +2416,18 @@ function visitor(){
  fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;try{push({from:'v',f:await readFile(f),ts:Date.now()},true)}catch(e){err.textContent=String(e)}};
  app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر (تجريبي)'),el('small',{},'نسخة تجريبية داخلية'))),
   el('div',{class:'main',style:'flex:1;min-height:0'},msgs),
-  el('div',{class:'note'},'تجربة فقط: لا تدخل هوية أو رقم حوالة أو مستندات حقيقية. المسموح صور وPDF حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا، وكلها تبقى في متصفحك ولا تُرسل لأي جهة.'),
+  el('div',{class:'note'},'تجربة فقط: لا تدخل هوية أو رقم جوال أو مستندات حقيقية. المسموح صور وPDF حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا، وكلها تبقى في متصفحك ولا تُرسل لأي جهة.'),
   err,fi,form,el('div',{class:'note',style:'text-align:center'},'عند إغلاق الصفحة تُحذف بياناتك من هذا الجهاز تلقائيًا. ',el('a',{href:'#',style:'color:#b3261e',onclick:e=>{e.preventDefault();['contact.prof','contact.vid','contact.sent'].forEach(k=>sessionStorage.removeItem(k));visitor()}},'إنهاء وحذف الآن')));draw()}
 function intake(vid){
  const nm=el('input',{placeholder:'الاسم',maxlength:40,autocomplete:'off'}),
-  rf=el('input',{placeholder:'رقم الحوالة',maxlength:20,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),
+  rf=el('input',{placeholder:'رقم الجوال (05xxxxxxxx)',maxlength:10,inputmode:'tel',autocomplete:'off',dir:'ltr'}),
   id=el('input',{placeholder:'رقم الهوية الوطنية (10 أرقام)',maxlength:10,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),e=el('div',{class:'err'});
  app.append(el('div',{class:'card'},el('h2',{},'ابدأ المحادثة'),
-  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'نسخة تجريبية داخلية: لا يتم إرسال أي شيء ولا حفظه على أي خادم. لا تدخل هوية أو رقم حوالة أو مستندات حقيقية، استخدم بيانات وهمية فقط.'),
+  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'نسخة تجريبية داخلية: لا يتم إرسال أي شيء ولا حفظه على أي خادم. لا تدخل هوية أو رقم جوال أو مستندات حقيقية، استخدم بيانات وهمية فقط.'),
   nm,rf,id,e,el('button',{class:'p',onclick:()=>{
    const p={name:nm.value.trim(),ref:rf.value.trim(),nid:id.value.trim()};
    if(p.name.length<2)return e.textContent='اكتب الاسم';
-   if(!/^[0-9]{4,20}$/.test(p.ref))return e.textContent='رقم الحوالة: أرقام فقط (4 إلى 20)';
+   if(!/^05[0-9]{8}$/.test(p.ref))return e.textContent='رقم الجوال: 10 أرقام يبدأ بـ 05';
    if(!/^[12][0-9]{9}$/.test(p.nid))return e.textContent='رقم الهوية: 10 أرقام يبدأ بـ 1 أو 2';
    if(!Transport.setProf(vid,p))return e.textContent='تعذر المتابعة';
    sessionStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
@@ -2454,7 +2454,7 @@ function owner(){
   if(!cur||!d.c[cur]){main.append(el('div',{class:'empty'},'اختر محادثة'));return}
   const c=d.c[cur],box=el('div',{class:'msgs'}),tx=el('input',{placeholder:'اكتب ردك...',autocomplete:'off'});
   c.msgs.forEach(m=>box.append(msgNode(m,m.from==='o')));
-  main.append(el('div',{class:'head'},el('button',{class:'g back',onclick:()=>{app.classList.remove('chat')}},'›'),el('div',{style:'flex:1'},el('b',{},c.name||'زائر'),el('small',{},'حوالة: '+(c.ref||'-')+' · هوية: '+(c.nid?'******'+c.nid.slice(-4):'-'))),
+  main.append(el('div',{class:'head'},el('button',{class:'g back',onclick:()=>{app.classList.remove('chat')}},'›'),el('div',{style:'flex:1'},el('b',{},c.name||'زائر'),el('small',{},'جوال: '+(c.ref||'-')+' · هوية: '+(c.nid?'******'+c.nid.slice(-4):'-'))),
    el('button',{class:'d',onclick:()=>{if(confirm('حظر هذا الزائر؟')){Transport.block(cur);Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'حظر'),
    el('button',{class:'d',onclick:()=>{if(confirm('تم التعامل مع المراجع؟ سيتم حذف المحادثة ومرفقاتها وبياناتها نهائيًا الآن.')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'تم التعامل: حذف فوري')),box,
    el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;Transport.add(cur,'',{from:'o',x,ts:Date.now()});draw()}},tx,el('button',{class:'p'},'رد')));
