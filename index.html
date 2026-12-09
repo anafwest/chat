@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>تواصل مباشر (تجريبي)</title>
+<title>تواصل مباشر</title>
 <style>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
@@ -2348,29 +2348,57 @@ var qrcode = function() {
     return qrcode;
 }));
 </script>
-<script>
+<script type="module">
 /* ===== الإعدادات والحدود ===== */
 const LIMITS={maxText:1000,maxFile:1.5*1024*1024 /* تجريبي. في النسخة الحقيقية 10MB */,
  types:{'image/jpeg':'صورة','image/png':'صورة','image/webp':'صورة','application/pdf':'PDF'},
  perMin:8,perDay:60,gapMs:1500,maxFilesPerDay:10};
+const LIVE=true; /* يتحول إلى true فقط بعد نشر قواعد الأمان وفحصها ببيانات وهمية */
+const FBC={apiKey:'AIzaSyA_KJUNAibxkXsKCx3M4OLOE8ebdxIvGHg',authDomain:'anaf-4c0a5.firebaseapp.com',projectId:'anaf-4c0a5',storageBucket:'anaf-4c0a5.firebasestorage.app',messagingSenderId:'806501380662',appId:'1:806501380662:web:d83020f41d30b110b69e97'};
+const OWNER_DOMAIN='owners.invalid';
+let FB=null;
+if(LIVE){const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
+ const A=await import(B+'firebase-app.js'),U=await import(B+'firebase-auth.js'),S=await import(B+'firebase-firestore.js');
+ const ap=A.initializeApp(FBC);FB={U,S,auth:U.getAuth(ap),db:S.getFirestore(ap)};await U.setPersistence(FB.auth,U.browserSessionPersistence);LIMITS.maxFile=600*1024}
 const OWNER_PIN='1234'; /* تجريبي فقط: لا يوفر حماية حقيقية. النسخة الحقيقية تستخدم تسجيل دخول */
 /* ===== طبقة النقل: الآن متصفح واحد (تبويبات). تُستبدل بخدمة خلفية للتزامن بين الأجهزة ===== */
 const KEY='contact.v2',bc=new BroadcastChannel('contact-v2');
-const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{c:{},blocked:{}}}catch(e){return{c:{},blocked:{}}}};
+const localLoad=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{c:{},blocked:{}}}catch(e){return{c:{},blocked:{}}}};
+let cache={c:{},blocked:{}};
+const load=()=>LIVE?cache:localLoad();
 const save=d=>localStorage.setItem(KEY,JSON.stringify(d));
-const Transport={
- add(vid,name,m){const d=load();if(d.blocked[vid])return false;const c=d.c[vid]=d.c[vid]||{name:name||'زائر',msgs:[],unread:0,created:Date.now()};
+const LocalT={
+ add(vid,name,m){const d=localLoad();if(d.blocked[vid])return false;const c=d.c[vid]=d.c[vid]||{name:name||'زائر',msgs:[],unread:0,created:Date.now()};
   if(name)c.name=name;c.msgs.push(m);if(m.from==='v')c.unread++;save(d);bc.postMessage({t:'u'});return true},
- del(vid){const d=load();delete d.c[vid];save(d);bc.postMessage({t:'u'})},
- block(vid){const d=load();d.blocked[vid]=1;save(d);bc.postMessage({t:'u'})},
- setProf(vid,p){const d=load();if(d.blocked[vid])return false;const c=d.c[vid]=d.c[vid]||{name:p.name,msgs:[],unread:0,created:Date.now()};c.name=p.name;c.ref=p.ref;c.nid=p.nid;save(d);bc.postMessage({t:'u'});return true},
- read(vid){const d=load();if(d.c[vid]){d.c[vid].unread=0;save(d)}}
+ del(vid){const d=localLoad();delete d.c[vid];save(d);bc.postMessage({t:'u'})},
+ block(vid){const d=localLoad();d.blocked[vid]=1;save(d);bc.postMessage({t:'u'})},
+ setProf(vid,p){const d=localLoad();if(d.blocked[vid])return false;const c=d.c[vid]=d.c[vid]||{name:p.name,msgs:[],unread:0,created:Date.now()};c.name=p.name;c.ref=p.ref;c.nid=p.nid;save(d);bc.postMessage({t:'u'});return true},
+ read(vid){const d=localLoad();if(d.c[vid]){d.c[vid].unread=0;save(d)}}
 };
+/* طبقة Firebase: كل زائر يقرأ ويكتب محادثته فقط (uid مجهول)، والمالكان فقط يقرآن الكل. القواعد في firestore.rules */
+let liveUnsub=[],liveRefresh=()=>{};
+const LiveT=LIVE&&{
+ async add(vid,name,m){const{S,db}=FB;const o={from:m.from,x:m.x||'',ts:m.ts,vid};if(m.f)o.f=m.f;
+  await S.addDoc(S.collection(db,'conversations',vid,'messages'),o);return true},
+ async setProf(vid,p){const{S,db}=FB;await S.setDoc(S.doc(db,'conversations',vid),{name:p.name,ref:p.ref,nid:p.nid,created:Date.now(),readTs:0});return true},
+ async del(vid){const{S,db}=FB;const s=await S.getDocs(S.collection(db,'conversations',vid,'messages'));await Promise.all(s.docs.map(d=>S.deleteDoc(d.ref)));await S.deleteDoc(S.doc(db,'conversations',vid))},
+ async block(vid){const{S,db}=FB;await S.setDoc(S.doc(db,'blocked',vid),{ts:Date.now()})},
+ async read(vid){const{S,db}=FB;try{await S.updateDoc(S.doc(db,'conversations',vid),{readTs:Date.now()})}catch(e){}},
+ watchVisitor(vid){const{S,db}=FB;liveUnsub.forEach(u=>u());liveUnsub=[];
+  liveUnsub.push(S.onSnapshot(S.collection(db,'conversations',vid,'messages'),s=>{const msgs=s.docs.map(d=>d.data()).sort((a,b)=>a.ts-b.ts);cache.c[vid]={name:'',msgs,unread:0};onUpdate()},()=>{}))},
+ watchOwner(){const{S,db}=FB;liveUnsub.forEach(u=>u());liveUnsub=[];let convs={},msgs=[];
+  const rebuild=()=>{const c={};Object.keys(convs).forEach(id=>{const v=convs[id];c[id]={name:v.name,ref:v.ref,nid:v.nid,msgs:[],unread:0,created:v.created,readTs:v.readTs||0}});
+   msgs.sort((a,b)=>a.ts-b.ts).forEach(m=>{const k=c[m.vid];if(!k)return;k.msgs.push(m);if(m.from==='v'&&m.ts>k.readTs)k.unread++});cache={c,blocked:cache.blocked};onUpdate()};
+  liveUnsub.push(S.onSnapshot(S.collection(db,'conversations'),s=>{convs={};s.docs.forEach(d=>convs[d.id]=d.data());rebuild()},()=>{}));
+  liveUnsub.push(S.onSnapshot(S.collectionGroup(db,'messages'),s=>{msgs=s.docs.map(d=>d.data());rebuild()},()=>{}));
+  liveUnsub.push(S.onSnapshot(S.collection(db,'blocked'),s=>{cache.blocked={};s.docs.forEach(d=>cache.blocked[d.id]=1)},()=>{}))}
+};
+const Transport=LIVE?LiveT:LocalT;
 const $=(s,r=document)=>r.querySelector(s);
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const x in a){if(x==='class')e.className=a[x];else if(x.startsWith('on'))e[x]=a[x];else e.setAttribute(x,a[x])}k.flat().forEach(n=>e.append(n));return e};
 const hm=t=>new Date(t).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
 const app=$('#app');let onUpdate=()=>{};
-bc.onmessage=()=>onUpdate();
+bc.onmessage=()=>{if(!LIVE)onUpdate()};
 const route=()=>location.hash.startsWith('#/owner')?owner():visitor();
 addEventListener('hashchange',route);
 function msgNode(m,mine){const d=el('div',{class:'m'+(mine?' me':'')});
@@ -2386,9 +2414,10 @@ async function readFile(f){
  const data=await new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result);x.onerror=j;x.readAsDataURL(f)});
  return{name:f.name.replace(/[^\w.\u0600-\u06FF -]/g,'').slice(0,60)||'ملف',type:t,size:f.size,data}}
 /* ===== صفحة الزائر ===== */
-function visitor(){
+async function visitor(){
  const prof0=JSON.parse(sessionStorage.getItem('contact.prof')||'null');
- let vid=sessionStorage.getItem('contact.vid');if(!vid){vid='v'+crypto.getRandomValues(new Uint32Array(3)).join('');sessionStorage.setItem('contact.vid',vid)}
+ let vid=sessionStorage.getItem('contact.vid');
+ if(LIVE){const{U,auth}=FB;if(auth.currentUser&&!auth.currentUser.isAnonymous)await U.signOut(auth);if(!auth.currentUser)await U.signInAnonymously(auth);vid=auth.currentUser.uid;LiveT.watchVisitor(vid)}else if(!vid){vid='v'+crypto.getRandomValues(new Uint32Array(3)).join('');sessionStorage.setItem('contact.vid',vid)}
  const sent=JSON.parse(sessionStorage.getItem('contact.sent')||'[]');
  app.className='app';app.innerHTML='';
  if(!prof0)return intake(vid);
@@ -2398,7 +2427,7 @@ function visitor(){
   hp=el('input',{class:'hp',tabindex:-1,autocomplete:'off',name:'website'}),
   fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp,application/pdf',style:'display:none'});
  const draw=()=>{const c=load().c[vid];msgs.innerHTML='';
-  msgs.append(el('div',{class:'sys'},'هذه نسخة تجريبية داخلية. لا يتم إرسال أي شيء ولا حفظه على أي خادم، والمحادثة تبقى في متصفحك فقط.'));
+  msgs.append(el('div',{class:'sys'},'أهلاً بك. اكتب رسالتك وتصل للمسؤول مباشرة. تُحذف المحادثة وبياناتها بعد انتهاء التعامل معها.'));
   (c?c.msgs:[]).forEach(m=>msgs.append(msgNode(m,m.from==='v')));msgs.scrollTop=msgs.scrollHeight};
  onUpdate=draw;
  const guard=(isFile)=>{const n=Date.now(),L=sent.filter(t=>n-t.t<86400000);
@@ -2408,34 +2437,44 @@ function visitor(){
   if(L.length>=LIMITS.perDay)throw'وصلت للحد اليومي من الرسائل.';
   if(isFile&&L.filter(t=>t.f).length>=LIMITS.maxFilesPerDay)throw'وصلت للحد اليومي من المرفقات.';
   return L};
- const push=(m,isFile)=>{try{if(hp.value)return;const L=guard(isFile);L.push({t:Date.now(),f:!!isFile});
+ const push=async(m,isFile)=>{try{if(hp.value)return;const L=guard(isFile);L.push({t:Date.now(),f:!!isFile});
    sessionStorage.setItem('contact.sent',JSON.stringify(L));sent.length=0;sent.push(...L);
-   if(!Transport.add(vid,name,m))throw'تعذر الإرسال.';err.textContent='';draw()}catch(e){err.textContent=String(e)}};
+   if(!await Transport.add(vid,name,m))throw'تعذر الإرسال.';err.textContent='';draw()}catch(e){err.textContent=typeof e==='string'?e:'تعذر الإرسال.'}};
  const form=el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;push({from:'v',x:x.slice(0,LIMITS.maxText),ts:Date.now()});tx.value=''}},
   el('button',{type:'button',class:'clip',title:'إرفاق',onclick:()=>fi.click()},'📎'),tx,hp,el('button',{class:'p'},'إرسال'));
  fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;try{push({from:'v',f:await readFile(f),ts:Date.now()},true)}catch(e){err.textContent=String(e)}};
- app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر (تجريبي)'),el('small',{},'نسخة تجريبية داخلية'))),
+ app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر'),el('small',{},'رسالتك تصل للمسؤولين المعتمدين فقط'))),
   el('div',{class:'main',style:'flex:1;min-height:0'},msgs),
-  el('div',{class:'note'},'تجربة فقط: لا تدخل هوية أو رقم جوال أو مستندات حقيقية. المسموح صور وPDF حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا، وكلها تبقى في متصفحك ولا تُرسل لأي جهة.'),
+  el('div',{class:'note'},'المسموح صور وPDF حتى '+Math.round(LIMITS.maxFile/1024)+' كيلوبايت. لا ترسل إلا ما يُطلب منك.'),
   err,fi,form,el('div',{class:'note',style:'text-align:center'},'عند إغلاق الصفحة تُحذف بياناتك من هذا الجهاز تلقائيًا. ',el('a',{href:'#',style:'color:#b3261e',onclick:e=>{e.preventDefault();['contact.prof','contact.vid','contact.sent'].forEach(k=>sessionStorage.removeItem(k));visitor()}},'إنهاء وحذف الآن')));draw()}
 function intake(vid){
  const nm=el('input',{placeholder:'الاسم',maxlength:40,autocomplete:'off'}),
   rf=el('input',{placeholder:'رقم الجوال (05xxxxxxxx)',maxlength:10,inputmode:'tel',autocomplete:'off',dir:'ltr'}),
   id=el('input',{placeholder:'رقم الهوية الوطنية (10 أرقام)',maxlength:10,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),e=el('div',{class:'err'});
  app.append(el('div',{class:'card'},el('h2',{},'ابدأ المحادثة'),
-  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'نسخة تجريبية داخلية: لا يتم إرسال أي شيء ولا حفظه على أي خادم. لا تدخل هوية أو رقم جوال أو مستندات حقيقية، استخدم بيانات وهمية فقط.'),
-  nm,rf,id,e,el('button',{class:'p',onclick:()=>{
+  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'بياناتك (الاسم والجوال والهوية) يراها المسؤولون المعتمدون فقط لمتابعة طلبك، وتُحذف بعد انتهاء التعامل معها.'),
+  nm,rf,id,e,el('button',{class:'p',onclick:async()=>{
    const p={name:nm.value.trim(),ref:rf.value.trim(),nid:id.value.trim()};
    if(p.name.length<2)return e.textContent='اكتب الاسم';
    if(!/^05[0-9]{8}$/.test(p.ref))return e.textContent='رقم الجوال: 10 أرقام يبدأ بـ 05';
    if(!/^[12][0-9]{9}$/.test(p.nid))return e.textContent='رقم الهوية: 10 أرقام يبدأ بـ 1 أو 2';
-   if(!Transport.setProf(vid,p))return e.textContent='تعذر المتابعة';
+   try{if(!await Transport.setProf(vid,p))return e.textContent='تعذر المتابعة'}catch(x){return e.textContent='تعذر المتابعة'}
    sessionStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
-  el('p',{},'هذه الصفحة للتجربة فقط وليست قناة تواصل فعلية. في النسخة الفعلية تُحذف المحادثة وبياناتها فور انتهاء التعامل معها.')))}
+  el('p',{},'')))}
 /* ===== صندوق المالك ===== */
+function ownerLogin(){
+ const{U,auth}=FB;const un=el('input',{placeholder:'اسم المستخدم',autocomplete:'username',dir:'ltr',autocapitalize:'none'}),pw=el('input',{type:'password',placeholder:'كلمة المرور',autocomplete:'current-password',dir:'ltr'}),e=el('div',{class:'err'});
+ let fails=0,lock=0;
+ const go=async()=>{if(Date.now()<lock)return e.textContent='انتظر قليلًا ثم حاول';
+  const u=un.value.trim().toLowerCase();if(!/^[a-z0-9._-]{2,30}$/.test(u)||!pw.value)return e.textContent='أدخل اسم المستخدم وكلمة المرور';
+  try{if(auth.currentUser&&auth.currentUser.isAnonymous)await U.signOut(auth);await U.signInWithEmailAndPassword(auth,u+'@'+OWNER_DOMAIN,pw.value);owner._w=0;owner()}
+  catch(x){fails++;if(fails>=5){lock=Date.now()+60000;fails=0}e.textContent='بيانات الدخول غير صحيحة'}};
+ app.className='app owner';app.innerHTML='';
+ app.append(el('div',{class:'card'},el('h2',{},'صندوق الرسائل'),el('p',{},'دخول المسؤول'),un,pw,e,el('button',{class:'p',onclick:go},'دخول')))}
 function owner(){
  app.className='app owner';app.innerHTML='';
- if(sessionStorage.getItem('contact.own')!=='1'){
+ if(LIVE){const cu=FB.auth.currentUser;if(!cu||cu.isAnonymous){return ownerLogin()}if(!owner._w){owner._w=1;LiveT.watchOwner()}}
+ else if(sessionStorage.getItem('contact.own')!=='1'){
   const pin=el('input',{type:'password',placeholder:'رمز الدخول',inputmode:'numeric'}),e=el('div',{class:'err'});
   app.append(el('div',{class:'card'},el('h2',{},'صندوق الرسائل'),el('p',{},'دخول صاحب الصفحة'),pin,e,
    el('button',{class:'p',onclick:()=>{if(pin.value===OWNER_PIN){sessionStorage.setItem('contact.own','1');owner()}else e.textContent='الرمز غير صحيح'}},'دخول'),
@@ -2467,8 +2506,8 @@ function owner(){
     el('a',{class:'g',style:'text-decoration:none;padding:8px 16px;border-radius:10px;border:1px solid #0f7a55;color:#0f7a55',href:img.src,download:'qr.png'},'حفظ صورة QR'),
     el('p',{style:'color:#5d6e68;font-size:13px'},'رمز للتجربة فقط. لا تنشره للمراجعين قبل تشغيل النسخة الفعلية على نظام آمن ومعتمد.')))}
  onUpdate=draw;
- app.append(el('div',{class:'top'},el('div',{},el('h1',{},'صندوق الرسائل'),el('small',{},'عرض تجريبي ببيانات وهمية')),
-  el('div',{},el('button',{onclick:()=>{tab='qr';app.classList.add('chat');draw()}},'رمز QR'),' ',el('button',{onclick:()=>{sessionStorage.removeItem('contact.own');owner()}},'خروج'))),
+ app.append(el('div',{class:'top'},el('div',{},el('h1',{},'صندوق الرسائل'),el('small',{},'محادثات المراجعين')),
+  el('div',{},el('button',{onclick:()=>{tab='qr';app.classList.add('chat');draw()}},'رمز QR'),' ',el('button',{onclick:async()=>{if(LIVE){liveUnsub.forEach(u=>u());liveUnsub=[];owner._w=0;await FB.U.signOut(FB.auth)}else sessionStorage.removeItem('contact.own');owner()}},'خروج'))),
   el('div',{class:'body'},side,main));
  draw()}
 route();
