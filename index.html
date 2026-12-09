@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>محادثات فورية</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#eef2f1;color:#12201b;display:flex;justify-content:center}
+.app{width:100%;max-width:980px;height:100dvh;display:flex;background:#fff;box-shadow:0 0 30px #0001}
+.side{width:280px;border-inline-start:1px solid #e3e9e7;display:flex;flex-direction:column;background:#f8fbfa}
+.top{padding:14px 16px;background:#0f7a55;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.top h1{font-size:18px}
+.me{font-size:13px;opacity:.9}
+.rooms{overflow:auto;flex:1}
+.room{padding:13px 16px;border-bottom:1px solid #e8eeec;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.room.on{background:#dff3ea;font-weight:700}
+.room small{color:#6a7b75}
+.badge{background:#0f7a55;color:#fff;border-radius:99px;font-size:12px;padding:1px 8px}
+.add{display:flex;gap:6px;padding:10px;border-top:1px solid #e3e9e7}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;background:#e9f1ee}
+.head{padding:12px 16px;background:#fff;border-bottom:1px solid #e3e9e7;display:flex;align-items:center;gap:10px}
+.head b{font-size:16px}.head small{color:#6a7b75;display:block;font-size:12px}
+.back{display:none;background:none;border:0;font-size:22px;cursor:pointer;color:#0f7a55}
+.msgs{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:78%;padding:8px 12px;border-radius:14px;background:#fff;box-shadow:0 1px 2px #0001;word-wrap:break-word;white-space:pre-wrap}
+.m.me{align-self:flex-start;background:#c9efdc}
+.m:not(.me){align-self:flex-end}
+.m .n{font-size:12px;color:#0f7a55;font-weight:700;margin-bottom:2px}
+.m .t{font-size:11px;color:#6a7b75;margin-top:3px;text-align:end}
+.sys{align-self:center;font-size:12px;color:#5d6e68;background:#fff8;padding:3px 10px;border-radius:99px}
+.typing{height:20px;padding:0 16px;font-size:12px;color:#5d6e68}
+form.send{display:flex;gap:8px;padding:10px;background:#fff;border-top:1px solid #e3e9e7;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+input,textarea{font:inherit;font-size:16px;border:1px solid #cfd9d6;border-radius:12px;padding:10px 12px;flex:1;min-width:0;background:#fff}
+button.p{background:#0f7a55;color:#fff;border:0;border-radius:12px;padding:0 18px;font:inherit;font-weight:700;cursor:pointer}
+.login{position:fixed;inset:0;background:#0f7a55;display:flex;align-items:center;justify-content:center;padding:20px;z-index:9}
+.card{background:#fff;border-radius:20px;padding:26px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.card h2{color:#0f7a55}.card p{color:#5d6e68;font-size:14px}
+.card button{padding:12px}
+.empty{margin:auto;color:#5d6e68}
+@media(max-width:720px){
+.side{width:100%;position:absolute;inset:0;z-index:2}
+.app.chat .side{display:none}
+.back{display:block}
+.app:not(.chat) .main{display:none}
+.m{max-width:88%}}
+</style>
+</head>
+<body>
+<div class="login" id="login"><form class="card" id="lf">
+<h2>محادثات فورية</h2><p>اكتب اسمك وادخل مباشرة</p>
+<input id="nm" placeholder="الاسم" maxlength="20" required autocomplete="nickname">
+<button class="p">دخول</button></form></div>
+<div class="app" id="app">
+<aside class="side">
+<div class="top"><h1>المحادثات</h1><span class="me" id="me"></span></div>
+<div class="rooms" id="rooms"></div>
+<form class="add" id="af"><input id="rn" placeholder="غرفة جديدة" maxlength="24"><button class="p">+</button></form>
+</aside>
+<section class="main">
+<div class="head"><button class="back" id="bk">›</button><div><b id="rt"></b><small id="rs"></small></div></div>
+<div class="msgs" id="msgs"></div>
+<div class="typing" id="ty"></div>
+<form class="send" id="sf"><input id="tx" placeholder="اكتب رسالة..." autocomplete="off"><button class="p">إرسال</button></form>
+</section>
+</div>
+<script>
+/* طبقة النقل: الآن تعمل بين التبويبات والنوافذ على نفس الجهاز (BroadcastChannel).
+   للتزامن بين أجهزة مختلفة يُستبدل Transport بخدمة خلفية (WebSocket / Firestore). */
+const KEY='chat.v1',bc=new BroadcastChannel('chat-v1');
+const $=id=>document.getElementById(id);
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}};
+let db=load()||{rooms:{"عام":[],"العمل":[],"العائلة":[]}};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+let name=localStorage.getItem('chat.name')||'',cur='عام',unread={},tyT={};
+const id=Math.random().toString(36).slice(2);
+function send(ev){bc.postMessage(ev)}
+function pushMsg(room,m){(db.rooms[room]=db.rooms[room]||[]).push(m);db.rooms[room]=db.rooms[room].slice(-300);save()}
+bc.onmessage=e=>{const d=e.data;
+ if(d.t==='msg'){db=load()||db;if(d.room!==cur)unread[d.room]=(unread[d.room]||0)+1;renderRooms();if(d.room===cur)renderMsgs();}
+ if(d.t==='room'){db=load()||db;renderRooms()}
+ if(d.t==='typing'&&d.room===cur&&d.id!==id){$('ty').textContent=d.n+' يكتب...';clearTimeout(tyT.x);tyT.x=setTimeout(()=>$('ty').textContent='',1800)}};
+const hm=t=>new Date(t).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'});
+function renderRooms(){$('rooms').innerHTML='';Object.keys(db.rooms).forEach(r=>{const l=db.rooms[r],last=l[l.length-1];
+ const d=document.createElement('div');d.className='room'+(r===cur?' on':'');
+ const a=document.createElement('div');a.textContent=r;const s=document.createElement('small');s.style.display='block';s.textContent=last?(last.n+': '+last.x).slice(0,32):'لا توجد رسائل';a.append(s);d.append(a);
+ if(unread[r]){const b=document.createElement('span');b.className='badge';b.textContent=unread[r];d.append(b)}
+ d.onclick=()=>{cur=r;unread[r]=0;$('app').classList.add('chat');renderRooms();renderMsgs()};$('rooms').append(d)})}
+function renderMsgs(){$('rt').textContent=cur;$('rs').textContent=(db.rooms[cur]||[]).length+' رسالة';
+ const box=$('msgs');box.innerHTML='';const l=db.rooms[cur]||[];
+ if(!l.length){const e=document.createElement('div');e.className='empty';e.textContent='ابدأ المحادثة';box.append(e)}
+ l.forEach(m=>{const d=document.createElement('div');d.className='m'+(m.id===id||m.n===name?' me':'');
+  if(m.n!==name){const n=document.createElement('div');n.className='n';n.textContent=m.n;d.append(n)}
+  const t=document.createElement('div');t.textContent=m.x;d.append(t);
+  const tm=document.createElement('div');tm.className='t';tm.textContent=hm(m.ts);d.append(tm);box.append(d)});
+ box.scrollTop=box.scrollHeight}
+$('lf').onsubmit=e=>{e.preventDefault();name=$('nm').value.trim();if(!name)return;localStorage.setItem('chat.name',name);start()};
+$('sf').onsubmit=e=>{e.preventDefault();const x=$('tx').value.trim();if(!x)return;
+ db=load()||db;const m={id,n:name,x,ts:Date.now()};pushMsg(cur,m);send({t:'msg',room:cur});$('tx').value='';renderMsgs();renderRooms()};
+$('tx').oninput=()=>send({t:'typing',room:cur,n:name,id});
+$('af').onsubmit=e=>{e.preventDefault();const r=$('rn').value.trim();if(!r)return;db=load()||db;if(!db.rooms[r])db.rooms[r]=[];save();send({t:'room'});$('rn').value='';cur=r;$('app').classList.add('chat');renderRooms();renderMsgs()};
+$('bk').onclick=()=>$('app').classList.remove('chat');
+function start(){$('login').style.display='none';$('me').textContent=name;renderRooms();renderMsgs()}
+if(name){start()}
+</script>
+</body>
+</html>
