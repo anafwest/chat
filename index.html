@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>تواصل مباشر</title>
+<title>تواصل مباشر (تجريبي)</title>
 <style>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
@@ -2398,7 +2398,7 @@ function visitor(){
   hp=el('input',{class:'hp',tabindex:-1,autocomplete:'off',name:'website'}),
   fi=el('input',{type:'file',accept:'image/jpeg,image/png,image/webp,application/pdf',style:'display:none'});
  const draw=()=>{const c=load().c[vid];msgs.innerHTML='';
-  msgs.append(el('div',{class:'sys'},'أهلاً بك. اكتب رسالتك وراح تصل مباشرة، ولا نحتاج رقمك أو بريدك.'));
+  msgs.append(el('div',{class:'sys'},'هذه نسخة تجريبية داخلية. لا يتم إرسال أي شيء ولا حفظه على أي خادم، والمحادثة تبقى في متصفحك فقط.'));
   (c?c.msgs:[]).forEach(m=>msgs.append(msgNode(m,m.from==='v')));msgs.scrollTop=msgs.scrollHeight};
  onUpdate=draw;
  const guard=(isFile)=>{const n=Date.now(),L=sent.filter(t=>n-t.t<86400000);
@@ -2414,16 +2414,16 @@ function visitor(){
  const form=el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;push({from:'v',x:x.slice(0,LIMITS.maxText),ts:Date.now()});tx.value=''}},
   el('button',{type:'button',class:'clip',title:'إرفاق',onclick:()=>fi.click()},'📎'),tx,hp,el('button',{class:'p'},'إرسال'));
  fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;try{push({from:'v',f:await readFile(f),ts:Date.now()},true)}catch(e){err.textContent=String(e)}};
- app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر'),el('small',{},'رسالتك تصل مباشرة لصاحب الصفحة'))),
+ app.append(el('div',{class:'top'},el('div',{},el('h1',{},'تواصل مباشر (تجريبي)'),el('small',{},'نسخة تجريبية داخلية'))),
   el('div',{class:'main',style:'flex:1;min-height:0'},msgs),
-  el('div',{class:'note'},'مسموح صور وPDF فقط، حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا. لا ترسل بيانات حساسة (هوية، بطاقة بنكية) إلا إذا طُلب منك.'),
+  el('div',{class:'note'},'تجربة فقط: لا تدخل هوية أو رقم حوالة أو مستندات حقيقية. المسموح صور وPDF حتى '+(LIMITS.maxFile/1048576).toFixed(1)+' ميجا، وكلها تبقى في متصفحك ولا تُرسل لأي جهة.'),
   err,fi,form);draw()}
 function intake(vid){
  const nm=el('input',{placeholder:'الاسم',maxlength:40,autocomplete:'off'}),
   rf=el('input',{placeholder:'رقم الحوالة',maxlength:20,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),
   id=el('input',{placeholder:'رقم الهوية الوطنية (10 أرقام)',maxlength:10,inputmode:'numeric',autocomplete:'off',dir:'ltr'}),e=el('div',{class:'err'});
  app.append(el('div',{class:'card'},el('h2',{},'ابدأ المحادثة'),
-  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'نسخة تجريبية: استخدم بيانات وهمية فقط ولا تدخل رقم هوية أو حوالة حقيقي.'),
+  el('p',{style:'background:#fff4d6;color:#7a5600;padding:8px;border-radius:10px'},'نسخة تجريبية داخلية: لا يتم إرسال أي شيء ولا حفظه على أي خادم. لا تدخل هوية أو رقم حوالة أو مستندات حقيقية، استخدم بيانات وهمية فقط.'),
   nm,rf,id,e,el('button',{class:'p',onclick:()=>{
    const p={name:nm.value.trim(),ref:rf.value.trim(),nid:id.value.trim()};
    if(p.name.length<2)return e.textContent='اكتب الاسم';
@@ -2431,7 +2431,7 @@ function intake(vid){
    if(!/^[12][0-9]{9}$/.test(p.nid))return e.textContent='رقم الهوية: 10 أرقام يبدأ بـ 1 أو 2';
    if(!Transport.setProf(vid,p))return e.textContent='تعذر المتابعة';
    localStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
-  el('p',{},'المحادثة خاصة بك فقط وصاحب الصفحة يراها.')))}
+  el('p',{},'هذه الصفحة للتجربة فقط وليست قناة تواصل فعلية.')))}
 /* ===== صندوق المالك ===== */
 function owner(){
  app.className='app owner';app.innerHTML='';
@@ -2439,7 +2439,7 @@ function owner(){
   const pin=el('input',{type:'password',placeholder:'رمز الدخول',inputmode:'numeric'}),e=el('div',{class:'err'});
   app.append(el('div',{class:'card'},el('h2',{},'صندوق الرسائل'),el('p',{},'دخول صاحب الصفحة'),pin,e,
    el('button',{class:'p',onclick:()=>{if(pin.value===OWNER_PIN){sessionStorage.setItem('contact.own','1');owner()}else e.textContent='الرمز غير صحيح'}},'دخول'),
-   el('p',{},'نسخة تجريبية، الرمز: 1234')));return}
+   el('p',{},'نسخة تجريبية داخلية للعرض فقط، الرمز: 1234')));return}
  let cur=null,tab='inbox';
  const link=location.href.split('#')[0];
  const list=el('div',{class:'list'}),main=el('div',{class:'main'}),side=el('div',{class:'side'},list);
@@ -2465,9 +2465,9 @@ function owner(){
   main.append(el('div',{class:'head'},el('b',{},'رمز QR للمراجعين'),el('button',{class:'g',onclick:()=>{tab='inbox';draw()}},'رجوع')),
    el('div',{class:'pane'},img,el('div',{class:'link'},link),
     el('a',{class:'g',style:'text-decoration:none;padding:8px 16px;border-radius:10px;border:1px solid #0f7a55;color:#0f7a55',href:img.src,download:'qr.png'},'حفظ صورة QR'),
-    el('p',{style:'color:#5d6e68;font-size:13px'},'اطبعه وضعه عند المراجعين. الزائر يمسحه ويفتح المحادثة مباشرة بدون رقم أو بريد.')))}
+    el('p',{style:'color:#5d6e68;font-size:13px'},'رمز للتجربة فقط. لا تنشره للمراجعين قبل تشغيل النسخة الفعلية على نظام آمن ومعتمد.')))}
  onUpdate=draw;
- app.append(el('div',{class:'top'},el('div',{},el('h1',{},'صندوق الرسائل'),el('small',{},'كل محادثات الزوار')),
+ app.append(el('div',{class:'top'},el('div',{},el('h1',{},'صندوق الرسائل'),el('small',{},'عرض تجريبي ببيانات وهمية')),
   el('div',{},el('button',{onclick:()=>{tab='qr';app.classList.add('chat');draw()}},'رمز QR'),' ',el('button',{onclick:()=>{sessionStorage.removeItem('contact.own');owner()}},'خروج'))),
   el('div',{class:'body'},side,main));
  draw()}
