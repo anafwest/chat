@@ -2517,6 +2517,12 @@ function intake(vid){
    try{if(!await Transport.setProf(vid,p))return e.textContent='تعذر المتابعة'}catch(x){return e.textContent='تعذر المتابعة'}
    sessionStorage.setItem('contact.prof',JSON.stringify({name:p.name}));visitor()}},'ابدأ'),
   el('p',{},'')))}
+/* تأكيد بضغطتين داخل الصفحة (نوافذ confirm تُحجب في بعض المتصفحات الداخلية) مع إظهار أي خطأ */
+function tapConfirm(btn,label,action){
+ if(btn._armed){clearTimeout(btn._t);btn._armed=0;const old=btn._old;btn.disabled=true;btn.textContent='جارٍ التنفيذ...';
+  Promise.resolve().then(action).catch(e=>{alert('تعذر التنفيذ: '+(e&&e.code?e.code:'خطأ'));btn.disabled=false;btn.textContent=old});return}
+ btn._old=btn.textContent;btn._armed=1;btn.textContent=label;btn.style.background='#b3261e';btn.style.color='#fff';
+ btn._t=setTimeout(()=>{btn._armed=0;btn.textContent=btn._old;btn.style.background='';btn.style.color=''},5000)}
 /* ===== صندوق المالك ===== */
 function ownerLogin(){
  const{U,auth}=FB;const un=el('input',{placeholder:'اسم المستخدم',autocomplete:'username',dir:'ltr',autocapitalize:'none'}),pw=el('input',{type:'password',placeholder:'كلمة المرور',autocomplete:'current-password',dir:'ltr'}),e=el('div',{class:'err'});
@@ -2557,8 +2563,8 @@ function owner(){
    pb.onclick=async()=>{pb.disabled=true;try{const v=[...sel.values()].filter(isImg);saveBlob(await makePdf(await Promise.all(v.map(x=>getBlob(x.vid,x.f)))),'images.pdf')}catch(e){alert('تعذر إنشاء الملف')}sel.upd()};
    tb.append(cnt,ab,zb,pb,nb);sel.upd()}else tb.style.display='none';
   main.append(el('div',{class:'head'},el('button',{class:'g back',onclick:()=>{app.classList.remove('chat')}},'›'),el('div',{style:'flex:1'},el('b',{},c.name||'زائر'),el('small',{},'جوال: '+(c.ref||'-')+' · هوية: '+(c.nid?'******'+c.nid.slice(-4):'-'))),
-   el('button',{class:'d',onclick:()=>{if(confirm('حظر هذا الزائر؟')){Transport.block(cur);Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'حظر'),
-   el('button',{class:'d',onclick:()=>{if(confirm('تم التعامل مع المراجع؟ سيتم حذف المحادثة ومرفقاتها وبياناتها نهائيًا الآن.')){Transport.del(cur);cur=null;app.classList.remove('chat');draw()}}},'تم التعامل: حذف فوري')),tb,box,
+   el('button',{class:'d',onclick:e=>tapConfirm(e.currentTarget,'اضغط للتأكيد',async()=>{const v=cur;await Transport.block(v);await Transport.del(v);cur=null;app.classList.remove('chat');draw()})},'حظر'),
+   el('button',{class:'d',onclick:e=>tapConfirm(e.currentTarget,'اضغط مرة ثانية للحذف النهائي',async()=>{const v=cur;await Transport.del(v);cur=null;app.classList.remove('chat');draw()})},'تم التعامل: حذف فوري')),tb,box,
    el('form',{class:'send',onsubmit:e=>{e.preventDefault();const x=tx.value.trim();if(!x)return;Transport.add(cur,'',{from:'o',x,ts:Date.now()});draw()}},tx,el('button',{class:'p'},'رد')));
   box.scrollTop=box.scrollHeight};
  function qrPane(){
